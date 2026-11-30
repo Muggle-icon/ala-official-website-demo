@@ -66,6 +66,11 @@
     let detail;
     let detailFailed = false;
     let filmSettleTimer;
+    let scrollTarget = 0;
+    let scrollDirection = 1;
+    let playhead = 0;
+    let glideFrom = 0;
+    let glideStart;
     let requestedFrame = -1;
     let settledFrame = -1;
     let holdingAfterReversal = false;
@@ -98,19 +103,13 @@
       return pixels <= 2560 ? 'wide' : 'wide-native';
     };
 
-    const posterRate = () => {
-      const entry = performance.getEntriesByName(poster.currentSrc, 'resource').at(-1);
-      if (!entry?.transferSize || !entry.responseStart || entry.encodedBodySize < 32768) return null;
-      return entry.encodedBodySize * 1000 / Math.max(1, entry.responseEnd - entry.responseStart);
-    };
-
     const startMovie = ({cut}) => {
       // Keep the same pixel grid while scrolling and stopped. On a Retina
       // display the compact 4K encode saves bandwidth without upscaling.
       const sizes = cut.startsWith('portrait')
         ? ['portrait', 'portrait-motion'] : ['wide-native', 'wide', 'wide-motion'];
       const renditions = sizes.slice(sizes.indexOf(cut));
-      if (cut === 'wide-native' && location.protocol !== 'file:' && !(posterRate() >= 4_800_000)) {
+      if (cut === 'wide-native' && location.protocol !== 'file:') {
         renditions.unshift('wide-native-scrub');
       }
       const open = index => {
@@ -156,7 +155,7 @@
         // A late frame can still be ahead of the screen when the wheel turns
         // back. Hold the last pixels until the gesture catches up or pauses.
         holdingAfterReversal = inView && drawnAt >= 0 && requestedFrame >= 0
-          && Math.sign(position - requestedFrame) * (position - drawnAt) < 0;
+          && scrollDirection * (position - drawnAt) < 0;
         requestedFrame = inView ? position : -1;
         settledFrame = -1;
         if (inView && position > 0 && (holdingAfterReversal || (playingCut === 'wide-native-scrub' && !detailFailed))) {
@@ -195,16 +194,49 @@
       sharp = native;
     };
 
+    // A mouse notch can skip a dozen film frames in one event. Present the
+    // intervening frames over a short, bounded interval. Fine trackpad motion
+    // follows its native cadence; page scrolling and the opening mask stay native.
+    const samplePlayhead = (target, withinStory) => {
+      const now = performance.now();
+      const step = target - scrollTarget;
+      if (step) {
+        scrollDirection = Math.sign(step);
+        const gap = target - playhead;
+        const coarse = Math.abs(step) >= 4 || glideStart !== undefined;
+        glideStart = undefined;
+        if (coarse && Math.abs(step) <= 32 && gap * scrollDirection >= 4) {
+          glideFrom = target - scrollDirection * Math.min(20, Math.abs(gap));
+          glideStart = now - 12;
+        }
+        scrollTarget = target;
+      }
+      if (!withinStory || lastOffset === undefined) glideStart = undefined;
+      if (glideStart !== undefined) {
+        const t = clamp((now - glideStart) / 100);
+        if (t < 1) {
+          playhead = glideFrom + (target - glideFrom) * t * (1.35 - .35 * t);
+          queuePaint();
+          return Math.round(playhead);
+        }
+        glideStart = undefined;
+      }
+      playhead = target;
+      return target;
+    };
+
     const paint = () => {
       if (!geometry) return;
       const { runway, top, storyLength, viewport } = geometry;
       const offset = Math.min(runway + storyLength + viewport, Math.max(0, window.scrollY - top));
-      if (lastOffset === offset && !filmNeedsPaint) return;
+      if (lastOffset === offset && !filmNeedsPaint && glideStart === undefined) return;
       filmNeedsPaint = false;
 
       const expansion = runway ? clamp(offset / runway) : 0;
-      const position = storyLength ? Math.round(finalFrame * clamp((offset - runway) / storyLength)) : 0;
-      paintMovie(offset, position);
+      const target = storyLength ? Math.round(finalFrame * clamp((offset - runway) / storyLength)) : 0;
+      const previousFrame = drawnAt;
+      paintMovie(offset, samplePlayhead(target, offset > runway && offset <= runway + storyLength));
+      if (lastOffset === offset && drawnAt === previousFrame) return;
       // The mask and the wheel share one reversible coordinate. The remaining
       // 25% linear component keeps the final millimetres of the mask moving.
       const expand = expansion * (1.25 - .25 * expansion);
@@ -233,6 +265,8 @@
       detail?.dispose();
       movie = detail = playingCut = undefined;
       requestedFrame = settledFrame = drawnAt = -1;
+      scrollTarget = playhead = 0;
+      glideStart = undefined;
       detailFailed = sharp = false;
       holdingAfterReversal = false;
       film?.removeAttribute('data-frame-ready');
@@ -273,7 +307,9 @@
       geometry = { runway, viewport, cut, storyLength, top: masthead.getBoundingClientRect().top + window.scrollY };
       lastOffset = undefined;
       paint();
-      if (poster?.complete && poster.naturalWidth) warmMovie();
+      // Start the small network warm-up while the high-priority poster loads.
+      // From disk, let the poster paint before parsing the local film data.
+      if (location.protocol !== 'file:' || (poster?.complete && poster.naturalWidth)) warmMovie();
     };
 
     poster?.addEventListener('load', warmMovie);

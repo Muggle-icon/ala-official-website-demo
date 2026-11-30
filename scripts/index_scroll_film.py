@@ -4,6 +4,7 @@ import argparse
 import base64
 import json
 from fractions import Fraction
+from itertools import groupby
 from pathlib import Path
 import subprocess
 
@@ -51,11 +52,28 @@ def index_video(video: Path, ffprobe: str) -> dict:
     }
 
 
+def write_local_copy(video: Path, index: dict) -> None:
+    """Expose the same GOPs as a classic script for a double-clicked homepage."""
+    chunks = []
+    with video.open("rb") as movie:
+        for _, samples in groupby(index["samples"], key=lambda sample: sample[2]):
+            group = list(samples)
+            start = group[0][0]
+            end = group[-1][0] + group[-1][1]
+            movie.seek(start)
+            chunks.append(base64.b64encode(movie.read(end - start)).decode("ascii"))
+    data = json.dumps({**index, "chunks": chunks}, separators=(",", ":"))
+    video.with_suffix(".local.js").write_text("document.currentScript.film = " + data + ";\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("videos", type=Path, nargs="+")
     parser.add_argument("--ffprobe", default="ffprobe")
+    parser.add_argument("--local", action="store_true", help="also build the file:// player data")
     args = parser.parse_args()
     for video in args.videos:
         index = index_video(video, args.ffprobe)
         video.with_suffix(".json").write_text(json.dumps(index, separators=(",", ":")) + "\n")
+        if args.local:
+            write_local_copy(video, index)

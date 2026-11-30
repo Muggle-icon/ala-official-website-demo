@@ -13,7 +13,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
   let stallTimer;
   let stalled = false;
   let lastProgress = 0;
-  let jumped = false;
+  let opening;
   let target = initialFrame;
   let interacting = false;
   let direction = 1;
@@ -26,6 +26,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
   let activeGroup;
   let samples;
   let bytes;
+  let localChunks;
   let acceptsRanges;
   let deferredFullResponse = false;
   let largeFrames = false;
@@ -54,6 +55,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
 
   const releaseDecodedFrames = () => {
     indexRequest.abort();
+    opening?.controller.abort();
     clearTimeout(stallTimer);
     for (const frame of frames.values()) frame.close();
     frames.clear();
@@ -65,6 +67,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     decoder = undefined;
     bytes = undefined;
     samples = undefined;
+    localChunks = undefined;
   };
 
   const seekVideo = () => {
@@ -107,7 +110,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     }
   };
 
-  const useNativeVideo = (direct = false) => {
+  const useNativeVideo = (direct = localFile) => {
     if (disposed || video) return;
     releaseDecodedFrames();
     video = document.createElement('video');
@@ -149,6 +152,14 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
 
   const ready = group => groups[group] && groups[group].loaded === groups[group].limit;
 
+  const nearestFrame = () => {
+    let nearest = presented;
+    for (const index of frames.keys()) {
+      if ((index - nearest) * direction > 0 && (target - index) * direction >= 0) nearest = index;
+    }
+    return nearest;
+  };
+
   const decodableEnd = group => {
     const chunk = groups[group];
     if (!chunk) return -1;
@@ -159,9 +170,14 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
   const decodeAround = () => {
     if (!decoder || !bytes) return;
     const group = samples[target][2];
-    scheduleTransfer(group);
+    if (!localChunks) scheduleTransfer(group);
     if (activeGroup !== undefined) return;
     const nearby = [group];
+    // Decoders always emit a GOP forwards. During reverse playback prepare
+    // the preceding GOP before the scroll position enters it.
+    if (!detailOnly && direction < 0 && !settled && presented > target && presented - target < 16) {
+      nearby.unshift(group - 1);
+    }
     if (!detailOnly && decodableEnd(group) < 0 && Math.sign(target - presented) === direction) {
       // During a continuous sweep the network may trail the finger. Decode the
       // nearest complete group that actually advances the frame on screen.
@@ -172,8 +188,11 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     }
     if (!detailOnly) nearby.push(group + direction, group - direction, group + 2 * direction);
     const wanted = [...new Set(nearby.filter(g => decodableEnd(g) >= 0))].slice(0, largeFrames ? 2 : 4);
+    // A fast gesture may move past a GOP before its first paint. Keep its
+    // closest usable frame until the canvas has presented newer pixels.
+    const keep = nearestFrame();
     for (const [index, frame] of frames) {
-      if (wanted.includes(samples[index][2])) continue;
+      if (index === keep || wanted.includes(samples[index][2])) continue;
       frame.close();
       frames.delete(index);
       decodedEnds.delete(samples[index][2]);
@@ -187,6 +206,17 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     // A group starts on a keyframe and has no references to earlier groups.
     // Each new request can therefore start near the exact scroll position.
     try {
+      if (localChunks?.[nextGroup]) {
+        const chunk = localChunks[nextGroup];
+        const offset = groups[nextGroup].offset;
+        if (typeof bytes.setFromBase64 === 'function') {
+          bytes.subarray(offset).setFromBase64(chunk);
+        } else {
+          const binary = atob(chunk);
+          for (let i = 0; i < binary.length; i++) bytes[offset + i] = binary.charCodeAt(i);
+        }
+        localChunks[nextGroup] = null;
+      }
       for (let index = start; index <= end; index += 1) {
         const [offset, length] = samples[index];
         currentDecoder.decode(new EncodedVideoChunk({
@@ -204,6 +234,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
       decodedEnds.set(nextGroup, end);
       activeGroup = undefined;
       onFrameAvailable();
+      decodeAround();
     }).catch(() => useNativeVideo());
   };
 
@@ -226,61 +257,45 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
       if (!ready(group) && !transfers.seek) startTransfer('seek', group, group);
       return;
     }
-    // Warm only the first few frames behind the poster. Once scrolling starts,
+    // Warm the opening two seconds behind the poster. Once scrolling starts,
     // read a contiguous motion stream; reverse passes reuse the downloaded bytes.
     const background = transfers.forward;
     const seek = transfers.seek;
-    if (seek && seek.first !== group && (jumped || settled)) cancelTransfer('seek');
+    if (seek && seek.first !== group && settled) cancelTransfer('seek');
     const behind = background && (group < background.first || group > background.last
-      || current.loaded - background.cursor > (settled ? 96 : 384) * 1024);
-    // On a cold connection the gesture can outrun a linear download. Once it
-    // has supplied a decodable group, move the range to the user's current
-    // shot instead of spending the next seconds loading skipped frames.
-    if (interacting && !settled && behind && !ready(group)
-      && background.cursor >= groups[background.first].limit
-      && Math.abs(target - presented) >= 12) {
-      cancelTransfer('forward');
-      if (transfers.seek) cancelTransfer('seek');
-      // Aim one group along the sweep so the first keyframe arrives near the
-      // new scroll position. A pause or reversal can still request its exact group.
-      const ahead = Math.max(0, Math.min(groups.length - 1, group + direction));
-      const first = ready(ahead) ? group : ahead;
-      let last = first;
-      while (last < groups.length - 1 && !ready(last + 1)) last++;
-      jumped = false;
-      startTransfer('forward', first, last);
-      return;
-    }
-    if (interacting && behind && !ready(group) && !transfers.seek && (settled || jumped)) {
+      || current.loaded - background.cursor > 96 * 1024);
+    // Wheel detents can arrive faster than an HTTP round trip. Keep receiving
+    // the active stream and seek directly when the gesture actually pauses.
+    if (interacting && settled && behind && !ready(group) && !transfers.seek) {
       startTransfer('seek', group, group);
     }
-    jumped = false;
     if (background) return;
     let first = group;
     while (ready(first)) first++;
-    if (!groups[first] || (!interacting && first > 0)) return;
-    const limit = interacting ? groups.length - 1 : Math.min(groups.length - 1, 2);
+    const limit = interacting ? groups.length - 1 : samples[Math.min(55, samples.length - 1)][2];
+    if (first > limit) return;
     let last = first;
     while (last < limit && !ready(last + 1)) last++;
     startTransfer('forward', first, last);
   };
 
-  const startTransfer = async (key, first, last) => {
-    const controller = new AbortController();
-    const job = { first, last, cursor: groups[first].loaded, controller };
+  const startTransfer = async (key, first, last, prefix) => {
+    const controller = prefix?.controller || new AbortController();
+    const job = { first, last, cursor: prefix ? 0 : groups[first].loaded, controller };
+    let limit = prefix ? Math.min(prefix.length, bytes.length) : groups[last].limit;
     transfers[key] = job;
     try {
-      const response = await fetch(url, {
-        headers: { Range: `bytes=${job.cursor}-${groups[last].limit - 1}` },
+      const response = prefix ? await prefix.response : await fetch(url, {
+        headers: { Range: `bytes=${job.cursor}-${limit - 1}` },
         priority: detailOnly || !interacting ? 'low' : 'high',
         signal: controller.signal,
       });
       if (transfers[key] !== job) return;
-      if (!response.ok) throw new Error('No se pudo cargar el video de portada');
+      if (!response?.ok) throw new Error('No se pudo cargar el video de portada');
       acceptsRanges = response.status === 206;
       if (acceptsRanges) {
         const range = response.headers.get('Content-Range');
-        if (range?.split('/')[0] !== `bytes ${job.cursor}-${groups[last].limit - 1}`) {
+        if (range?.split('/')[0] !== `bytes ${job.cursor}-${limit - 1}`) {
           throw new Error('Rango de video incorrecto');
         }
       }
@@ -297,8 +312,8 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
         job.cursor = 0;
         first = 0;
         last = groups.length - 1;
+        limit = groups[last].limit;
       }
-      const limit = groups[last].limit;
       const reader = response.body.getReader();
       try {
         let group = first;
@@ -333,22 +348,55 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     }
   };
 
+  // file:// does not permit fetch() of adjacent media. The local script holds
+  // the identical MP4 samples grouped by keyframe, without any global binding.
+  const readLocalIndex = () => new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const finish = () => {
+      script.remove();
+      indexRequest.signal.removeEventListener('abort', finish);
+      if (script.film) resolve(script.film);
+      else reject(new Error('No se pudo cargar el video local'));
+    };
+    script.onload = script.onerror = finish;
+    indexRequest.signal.addEventListener('abort', finish, { once: true });
+    script.src = url.replace(/\.mp4(?=\?|$)/, '.local.js');
+    document.head.append(script);
+  });
+
+  const readNetworkIndex = async () => {
+    const response = await fetch(url.replace(/\.mp4(?=\?|$)/, '.json'), { priority: 'low', signal: indexRequest.signal });
+    if (!response.ok) throw new Error('No se pudo cargar el índice de video');
+    return response.json();
+  };
+
   const prepare = async () => {
-    // A browser can seek a local MP4 through <video>, even when it denies
-    // JavaScript access to the neighbouring sample index and MP4 bytes.
-    if (localFile) {
-      useNativeVideo(true);
-      return;
-    }
     if (typeof VideoDecoder !== 'function') {
       useNativeVideo();
       return;
     }
 
     try {
-      const response = await fetch(url.replace(/\.mp4(?=\?|$)/, '.json'), { priority: 'low', signal: indexRequest.signal });
-      if (!response.ok) throw new Error('No se pudo cargar el índice de video');
-      const index = await response.json();
+      if (!localFile && !detailOnly) {
+        // The first samples are at the front of every indexed MP4. Start one
+        // bounded prefix alongside the index, and consume it in the same reader.
+        const controller = new AbortController();
+        const length = 512 * 1024;
+        const response = fetch(url, {
+          headers: { Range: `bytes=0-${length - 1}` },
+          priority: 'low',
+          signal: controller.signal,
+        }).then(result => {
+          if (result.ok && result.status !== 206 && !interacting) {
+            acceptsRanges = false;
+            deferredFullResponse = true;
+            controller.abort();
+          }
+          return result;
+        }).catch(() => null);
+        opening = { controller, length, response };
+      }
+      const index = await (localFile ? readLocalIndex() : readNetworkIndex());
       if (disposed || video) return;
       lastProgress = performance.now();
       const config = {
@@ -371,6 +419,10 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
         groups[group].limit = offset + length;
       });
       const [lastOffset, lastLength] = samples.at(-1);
+      localChunks = index.chunks;
+      if (localChunks) {
+        for (const group of groups) group.loaded = group.limit;
+      }
       bytes = new Uint8Array(lastOffset + lastLength);
       largeFrames = index.width * index.height > 4e6;
       decoder = new VideoDecoder({
@@ -388,6 +440,11 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
         error: () => useNativeVideo(),
       });
       decoder.configure(config);
+      if (opening && !deferredFullResponse) {
+        const end = Math.min(opening.length, bytes.length);
+        const last = groups.findIndex(group => group.limit >= end);
+        startTransfer('forward', 0, last, opening);
+      }
       decodeAround();
     } catch {
       useNativeVideo();
@@ -401,7 +458,6 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
       presented = Math.max(0, drawnAt ?? 0);
       if (position !== target) {
         const next = Math.sign(position - target);
-        jumped = Math.abs(position - target) >= 12 || next !== direction;
         settled = stalled = false;
         clearTimeout(stallTimer);
         stallTimer = undefined;
@@ -410,7 +466,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
           settled = true;
           decodeAround();
           watchForStall();
-        }, 100);
+        }, 240);
         direction = next;
         target = position;
       }
@@ -433,10 +489,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
       decodeAround();
       watchForStall();
       if (frames.has(target)) return { image: frames.get(target), index: target };
-      let closest = presented;
-      for (const index of frames.keys()) {
-        if (advances(index) && (index - closest) * direction > 0) closest = index;
-      }
+      const closest = nearestFrame();
       return closest === presented ? null : { image: frames.get(closest), index: closest };
     },
     cachedFrame(position) {
