@@ -42,15 +42,10 @@
   const visual = stage?.querySelector('[data-hero-visual]');
   if (stage && visual) {
     const home = masthead.closest('#tech');
-    const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 360px)');
+    const { motion, portrait, displayCut, mediaURL, renditions } = heroFilmAssets;
     const narrow = window.matchMedia('(max-width: 670px)');
     const film = visual.querySelector('[data-hero-film]');
     const filmContext = film?.getContext('2d', { alpha: false });
-    const cuts = [...visual.querySelectorAll('picture [data-cut]')].map(element => ({
-      name: element.dataset.cut,
-      media: element.media ? window.matchMedia(element.media) : null,
-    }));
-    const mediaURL = cut => `${film.dataset.mediaRoot}/${cut}.mp4?v=${film.dataset.mediaVersion}`;
     const finalFrame = Number(film?.dataset.frames) - 1;
     const clamp = value => Math.min(1, Math.max(0, value));
     const ease = (value, start, end) => {
@@ -93,30 +88,13 @@
       queuePaint();
     };
 
-    // The whole stage is covered by the film after the opening expands. Count
-    // both axes in device pixels: a tall Retina window crops a wide source.
-    const displayCut = (portrait, viewport) => {
-      const pixels = Math.max(stage.clientWidth, viewport * (portrait ? 960 / 2100 : 4402 / 1884))
-        * window.devicePixelRatio;
-      if (portrait) return navigator.connection?.saveData || pixels <= 640 ? 'portrait-motion' : 'portrait';
-      if (navigator.connection?.saveData || pixels <= 1682) return 'wide-motion';
-      return pixels <= 2560 ? 'wide' : 'wide-native';
-    };
-
     const startMovie = ({cut}) => {
-      // Keep the same pixel grid while scrolling and stopped. On a Retina
-      // display the compact 4K encode saves bandwidth without upscaling.
-      const sizes = cut.startsWith('portrait')
-        ? ['portrait', 'portrait-motion'] : ['wide-native', 'wide', 'wide-motion'];
-      const renditions = sizes.slice(sizes.indexOf(cut));
-      if (cut === 'wide-native' && location.protocol !== 'file:') {
-        renditions.unshift('wide-native-scrub');
-      }
+      const choices = renditions(cut);
       const open = index => {
-        const rendition = renditions[index];
+        const rendition = choices[index];
         playingCut = rendition;
         movie = createHeroMedia(mediaURL(rendition), available, () => {
-          if (index + 1 === renditions.length) {
+          if (index + 1 === choices.length) {
             // Do not pin a still photograph for the duration of a missing film.
             unavailableCut = cut;
             resetMovie();
@@ -275,6 +253,7 @@
     const measure = () => {
       home.toggleAttribute('data-hero-motion', motion.matches);
       if (!motion.matches) {
+        heroFilmAssets.discard();
         resetMovie();
         geometry = undefined;
         home.removeAttribute('data-hero-enter');
@@ -283,11 +262,11 @@
       }
 
       const mobile = narrow.matches;
-      const artDirection = cuts.find(option => !option.media || option.media.matches)?.name;
       // A stable small viewport keeps Safari's moving toolbar out of the timeline.
       const viewport = stage.clientHeight;
-      const cut = displayCut(artDirection === 'portrait', viewport);
+      const cut = displayCut(stage.clientWidth, viewport);
       const playable = filmContext && finalFrame > 0 && cut !== unavailableCut;
+      if (!playable) heroFilmAssets.discard();
       const runway = playable ? Math.round(viewport * (mobile ? .28 : .54)) : 0;
       const storyLength = playable
         ? Math.round(viewport * (mobile ? 1.5 : 1.72))
@@ -317,7 +296,7 @@
     window.addEventListener('resize', measure, { passive: true });
     window.addEventListener('pageshow', measure);
     motion.addEventListener('change', measure);
-    cuts.forEach(cut => cut.media?.addEventListener('change', measure));
+    portrait.addEventListener('change', measure);
     if ('ResizeObserver' in window) {
       const observer = new ResizeObserver(measure);
       observer.observe(stage);

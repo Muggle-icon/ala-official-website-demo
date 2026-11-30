@@ -2,7 +2,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
   const rate = 24;
   const localFile = new URL(url, document.baseURI).protocol === 'file:';
   const network = new AbortController();
-  const indexRequest = new AbortController();
+  let indexRequest = new AbortController();
   const frames = new Map();
   const decodedEnds = new Map();
   const groups = [];
@@ -164,7 +164,11 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     const chunk = groups[group];
     if (!chunk) return -1;
     if (ready(group)) return chunk.end;
-    return chunk.loaded >= chunk.offset + samples[chunk.start][1] ? chunk.start : -1;
+    for (let index = chunk.end - 1; index >= chunk.start; index--) {
+      const [offset, length] = samples[index];
+      if (chunk.loaded >= offset + length) return index;
+    }
+    return -1;
   };
 
   const decodeAround = () => {
@@ -301,7 +305,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
       }
       // A static server can ignore Range. Use its existing full response once.
       if (!acceptsRanges) {
-        if (!interacting && !detailOnly) {
+        if ((!interacting && !detailOnly) || controller.signal.aborted) {
           // A host without byte ranges would turn idle preparation into an
           // entire movie download. Wait for the user's first scroll instead.
           deferredFullResponse = true;
@@ -378,26 +382,12 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
 
     try {
       if (!localFile && !detailOnly) {
-        // The first samples are at the front of every indexed MP4. Start one
-        // bounded prefix alongside the index, and consume it in the same reader.
-        const controller = new AbortController();
-        const length = 512 * 1024;
-        const response = fetch(url, {
-          headers: { Range: `bytes=0-${length - 1}` },
-          priority: 'low',
-          signal: controller.signal,
-        }).then(result => {
-          if (result.ok && result.status !== 206 && !interacting) {
-            acceptsRanges = false;
-            deferredFullResponse = true;
-            controller.abort();
-          }
-          return result;
-        }).catch(() => null);
-        opening = { controller, length, response };
+        opening = heroFilmAssets.take(url, () => !interacting);
+        indexRequest = opening.indexController;
       }
-      const index = await (localFile ? readLocalIndex() : readNetworkIndex());
+      const index = await (opening?.index ?? (localFile ? readLocalIndex() : readNetworkIndex()));
       if (disposed || video) return;
+      if (!index) throw new Error('No se pudo cargar el índice de video');
       lastProgress = performance.now();
       const config = {
         codec: index.codec,
@@ -440,7 +430,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
         error: () => useNativeVideo(),
       });
       decoder.configure(config);
-      if (opening && !deferredFullResponse) {
+      if (opening) {
         const end = Math.min(opening.length, bytes.length);
         const last = groups.findIndex(group => group.limit >= end);
         startTransfer('forward', 0, last, opening);
