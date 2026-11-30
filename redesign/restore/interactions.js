@@ -68,6 +68,7 @@
     let detailTimer;
     let requestedFrame = -1;
     let settledFrame = -1;
+    let playingCut;
     let drawnAt = -1;
     let sharp = false;
     const poster = visual.querySelector('.tech-hero-photo');
@@ -85,13 +86,61 @@
       queuePaint();
     };
 
-    const startMovie = ({cut, motionCut}) => {
-      movie = createHeroMedia(mediaURL(motionCut), available, () => {
-        // A missing motion rendition still has the full-size cut as a fallback.
+    // The whole stage is covered by the film after the opening expands. Count
+    // both axes in device pixels: a tall Retina window crops a wide source.
+    const displayCut = (portrait, viewport) => {
+      if (portrait) return 'portrait';
+      const pixels = Math.max(stage.clientWidth, viewport * 4402 / 1884) * window.devicePixelRatio;
+      return pixels <= 2560 ? 'wide' : 'wide-native';
+    };
+
+    const posterRate = () => {
+      const entry = performance.getEntriesByName(poster.currentSrc, 'resource').at(-1);
+      if (!entry?.transferSize || !entry.responseStart || entry.encodedBodySize < 32768) return null;
+      return entry.encodedBodySize * 1000 / Math.max(1, entry.responseEnd - entry.responseStart);
+    };
+
+    // Budget for scrubbing through the eight-second film in about four seconds.
+    // On a slower link we can still fetch the exact native group when it rests.
+    const playableCut = (cut, bytesPerSecond) => {
+      const portrait = cut.startsWith('portrait');
+      const lite = portrait ? 'portrait-motion' : 'wide-motion';
+      if (navigator.connection?.saveData || !bytesPerSecond) return lite;
+      if (cut === 'wide-native' && bytesPerSecond >= 4_800_000) return cut;
+      if (!portrait && cut !== lite && bytesPerSecond >= 1_900_000) return 'wide';
+      if (cut === 'portrait' && bytesPerSecond >= 1_500_000) return cut;
+      return lite;
+    };
+
+    const startMovie = ({cut}) => {
+      const rate = posterRate();
+      const attempted = new Set();
+      const open = (rendition, onTransferRate) => {
+        attempted.add(rendition);
+        playingCut = rendition;
+        if (rendition === cut) clearTimeout(detailTimer);
+        movie = createHeroMedia(mediaURL(rendition), available, () => {
+          // Older native players may reject the largest H.264 profile. Retain
+          // the same composition and try each compatible resolution only once.
+          const alternatives = cut.startsWith('portrait')
+            ? [cut, 'portrait', 'portrait-motion'] : [cut, 'wide', 'wide-motion'];
+          const fallback = alternatives.find(name => !attempted.has(name));
+          if (!fallback) return;
+          movie?.dispose();
+          open(fallback);
+          available();
+        }, { onTransferRate });
+      };
+      // A cached poster supplies no network timing. Use the already requested
+      // opening range to choose the moving cut before the scrub begins.
+      const initialCut = playableCut(cut, rate);
+      open(initialCut, !rate && initialCut !== cut ? measured => {
+        const next = playableCut(cut, measured);
+        if (next === playingCut || !geometry || geometry.cut !== cut || drawnAt >= 0) return;
         movie?.dispose();
-        movie = createHeroMedia(mediaURL(cut), available, () => {});
+        open(next);
         available();
-      });
+      } : undefined);
     };
 
     const warmMovie = () => {
@@ -112,13 +161,12 @@
     const paintMovie = (offset, position) => {
       if (!geometry.storyLength) return;
       const inView = offset < geometry.runway + geometry.storyLength + geometry.viewport;
+      if (inView && !movie && offset > 0) startMovie(geometry);
       if (position !== requestedFrame || !inView) {
         clearTimeout(detailTimer);
         requestedFrame = inView ? position : -1;
         settledFrame = -1;
-        if (inView && position > 0 && geometry.motionCut !== geometry.cut && !detailFailed) {
-          // Large textures are useful when the viewer stops to read the phone.
-          // A fling only needs the small same-frame motion rendition.
+        if (inView && position > 0 && playingCut !== geometry.cut && !detailFailed) {
           detailTimer = setTimeout(() => {
             settledFrame = position;
             if (!detail) startDetail(geometry.cut, position);
@@ -127,7 +175,6 @@
         }
       }
       if (!inView) return;
-      if (!movie && offset > 0) startMovie(geometry);
       const motionFrame = movie?.frameAt(position, drawnAt, offset > 0);
       if (!position) {
         if (drawnAt !== -1) film.removeAttribute('data-frame-ready');
@@ -185,7 +232,7 @@
       clearTimeout(detailTimer);
       movie?.dispose();
       detail?.dispose();
-      movie = detail = undefined;
+      movie = detail = playingCut = undefined;
       requestedFrame = settledFrame = drawnAt = -1;
       detailFailed = sharp = false;
       film?.removeAttribute('data-frame-ready');
@@ -202,19 +249,16 @@
       }
 
       const mobile = narrow.matches;
-      const cut = cuts.find(option => !option.media || option.media.matches)?.name || 'wide';
-      // Wider screens can show more source pixels even while the user is moving.
-      const motionCut = cut === 'portrait'
-        ? (window.innerWidth >= 768 ? 'portrait' : 'portrait-motion')
-        : (window.innerWidth >= 2200 || (window.innerWidth >= 1750 && devicePixelRatio >= 1.5) ? 'wide' : 'wide-motion');
+      const artDirection = cuts.find(option => !option.media || option.media.matches)?.name;
       // A stable small viewport keeps Safari's moving toolbar out of the timeline.
       const viewport = stage.clientHeight;
+      const cut = displayCut(artDirection === 'portrait', viewport);
       const runway = Math.round(viewport * (mobile ? .28 : .54));
       const storyLength = filmContext && finalFrame > 0
         ? Math.round(viewport * (mobile ? 1.5 : 1.72))
         : 0;
       home.toggleAttribute('data-hero-scrub', storyLength > 0);
-      if (storyLength && (geometry?.cut !== cut || geometry?.motionCut !== motionCut)) {
+      if (storyLength && geometry?.cut !== cut) {
         resetMovie();
       }
       // Read the original grid slot; the animated mask is a different element.
@@ -225,7 +269,7 @@
       stage.style.setProperty('--hero-photo-bottom', `${bounds.bottom - initial.bottom}px`);
       stage.style.setProperty('--hero-photo-left', `${initial.left - bounds.left}px`);
       masthead.style.setProperty('--hero-runway', `${runway + storyLength}px`);
-      geometry = { runway, viewport, cut, motionCut, storyLength, top: masthead.getBoundingClientRect().top + window.scrollY };
+      geometry = { runway, viewport, cut, storyLength, top: masthead.getBoundingClientRect().top + window.scrollY };
       lastOffset = undefined;
       paint();
       if (poster?.complete && poster.naturalWidth) warmMovie();

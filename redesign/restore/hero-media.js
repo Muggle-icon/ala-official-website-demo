@@ -1,4 +1,4 @@
-function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame = 0, detailOnly = false } = {}) {
+function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame = 0, detailOnly = false, onTransferRate } = {}) {
   const rate = 24;
   const network = new AbortController();
   const indexRequest = new AbortController();
@@ -269,6 +269,8 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
       }
       const limit = groups[last].limit;
       const reader = response.body.getReader();
+      const sampleStart = performance.now();
+      const sampleOffset = job.cursor;
       try {
         let group = first;
         while (job.cursor < limit) {
@@ -279,6 +281,13 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
           bytes.set(value.subarray(0, length), job.cursor);
           job.cursor += length;
           if (length) lastProgress = performance.now();
+          if (onTransferRate && job.cursor - sampleOffset >= 96 * 1024) {
+            const measured = (job.cursor - sampleOffset) * 1000 / Math.max(1, lastProgress - sampleStart);
+            const report = onTransferRate;
+            onTransferRate = undefined;
+            report(measured);
+            if (disposed) return;
+          }
           const previous = group;
           while (group <= last && job.cursor > groups[group].offset) {
             const chunk = groups[group];
