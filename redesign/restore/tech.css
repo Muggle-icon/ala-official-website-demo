@@ -310,6 +310,15 @@ body > #tech { background: #fff; }
   [data-hero-motion] .tech-hero-frame::after {
     opacity: calc(1 - .94 * var(--hero-copy-exit, 0));
   }
+  [data-hero-scrub] .tech-hero-frame::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(var(--hero-caption-shade, 90deg), #091d3859 0%, #091d383d 24%, transparent 52%);
+    opacity: calc(var(--hero-close-first, 0) * (1 - var(--hero-camera-turn, 0)));
+  }
   [data-hero-scrub] .tech-hero-close {
     position: absolute;
     display: grid;
@@ -339,17 +348,24 @@ body > #tech { background: #fff; }
   [data-hero-enter] .tech-hero h1 > strong { --hero-enter-delay: 225ms; }
 }
 @media (max-width: 1100px) and (max-aspect-ratio: 1/1) {
+  .tech-hero-frame { --hero-caption-shade: 270deg; }
+  [data-hero-scrub] .tech-hero-frame::before {
+    bottom: 55%;
+    mask-image: linear-gradient(#000 40%, transparent);
+  }
   [data-hero-scrub] .tech-hero-close {
-    inset-inline-start: max(20px, var(--home-inset, 5%));
+    --caption-gutter: max(20px, var(--home-inset, 5%));
+    inset-inline-start: var(--caption-gutter);
     top: max(76px, 11svh);
-    transform: none;
+    /* The portrait crop puts the woman's face on the left, then the phone on the right. */
+    transform: translateX(calc((100vw - 2 * var(--caption-gutter) - 100%) * (1 - var(--hero-camera-turn, 0))));
     font-size: clamp(1.5rem, 4.7vw, 2.5rem);
   }
 }
 @media (min-aspect-ratio: 1001/1000) and (max-aspect-ratio: 13/10) {
   [data-hero-scrub] .tech-hero-close {
     inset-inline-start: 5%;
-    top: 27%;
+    top: 54%;
     font-size: clamp(1.25rem, 3.4vw, 2.75rem);
   }
 }

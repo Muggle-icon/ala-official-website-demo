@@ -221,9 +221,11 @@
       const expand = expansion * (1.25 - .25 * expansion);
       const displayed = Math.max(0, drawnAt);
       const leave = (offset - runway - storyLength) / viewport;
-      const copyExit = Math.min(.28 * expansion + ease(displayed, 0, 23), 1);
-      const firstLine = ease(displayed, 151, 176) * (1 - ease(leave, .24, .52));
-      const secondLine = ease(displayed, 165, 190) * (1 - ease(leave, .13, .41));
+      // Hand off to the caption as the camera approaches the seated woman.
+      // Use the frame on screen so pausing or reversing retraces both lines.
+      const copyExit = Math.min(.28 * expansion + ease(displayed, 5, 33), 1);
+      const firstLine = ease(displayed, 13, 34) * (1 - ease(leave, .24, .52));
+      const secondLine = ease(displayed, 25, 48) * (1 - ease(leave, .13, .41));
       stage.style.setProperty('--hero-expand', expand);
       stage.style.setProperty('--hero-copy-exit', copyExit);
       stage.style.setProperty('--hero-camera-turn', ease(displayed, 65, 172));
