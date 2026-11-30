@@ -67,8 +67,10 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
   };
 
   const seekVideo = () => {
-    if (nativeRequest || video.readyState < 1 || video.seeking || nativeFrame === target) return;
+    if (nativeRequest || soughtNativeFrame >= 0 || video.readyState < 1 || video.seeking || nativeFrame === target) return;
     soughtNativeFrame = target;
+    // Once seeking starts, the old index no longer identifies the video surface.
+    nativeFrame = -1;
     // Seek into the middle of the source frame to stay clear of timestamp rounding.
     video.currentTime = (target + .25) / rate;
   };
@@ -118,9 +120,11 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     });
     video.addEventListener('seeked', () => {
       if (!disposed && !nativeRequest) {
+        const requested = soughtNativeFrame;
+        soughtNativeFrame = -1;
         nativeFrame = Math.floor(video.currentTime * rate);
         const rangeEnd = video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0;
-        if (!localURL && nativeFrame !== soughtNativeFrame && soughtNativeFrame / rate > rangeEnd) {
+        if (!localURL && nativeFrame !== requested && requested / rate > rangeEnd) {
           acceptsRanges = false;
           attachNativeSource();
           return;
@@ -391,10 +395,12 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
         if (!interacting || nativeRequest) return null;
         if (!video.hasAttribute('src')) attachNativeSource();
         if (video.preload !== 'auto') video.preload = 'auto';
-        if (nativeFrame === target) return { image: video, index: target };
-        if (!video.seeking && advances(nativeFrame)) {
-          queueMicrotask(() => { if (!disposed) seekVideo(); });
-          return { image: video, index: nativeFrame };
+        if (!video.seeking && video.readyState >= 2) {
+          if (nativeFrame === target) return { image: video, index: target };
+          if (advances(nativeFrame)) {
+            queueMicrotask(() => { if (!disposed) seekVideo(); });
+            return { image: video, index: nativeFrame };
+          }
         }
         seekVideo();
         return null;

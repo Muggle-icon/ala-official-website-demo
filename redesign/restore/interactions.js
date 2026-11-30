@@ -65,9 +65,10 @@
     let movie;
     let detail;
     let detailFailed = false;
-    let detailTimer;
+    let filmSettleTimer;
     let requestedFrame = -1;
     let settledFrame = -1;
+    let holdingAfterReversal = false;
     let playingCut;
     let drawnAt = -1;
     let sharp = false;
@@ -118,7 +119,6 @@
       const open = (rendition, onTransferRate) => {
         attempted.add(rendition);
         playingCut = rendition;
-        if (rendition === cut) clearTimeout(detailTimer);
         movie = createHeroMedia(mediaURL(rendition), available, () => {
           // Older native players may reject the largest H.264 profile. Retain
           // the same composition and try each compatible resolution only once.
@@ -163,15 +163,20 @@
       const inView = offset < geometry.runway + geometry.storyLength + geometry.viewport;
       if (inView && !movie && offset > 0) startMovie(geometry);
       if (position !== requestedFrame || !inView) {
-        clearTimeout(detailTimer);
+        clearTimeout(filmSettleTimer);
+        // A late frame can still be ahead of the screen when the wheel turns
+        // back. Hold the last pixels until the gesture catches up or pauses.
+        holdingAfterReversal = inView && drawnAt >= 0 && requestedFrame >= 0
+          && Math.sign(position - requestedFrame) * (position - drawnAt) < 0;
         requestedFrame = inView ? position : -1;
         settledFrame = -1;
-        if (inView && position > 0 && playingCut !== geometry.cut && !detailFailed) {
-          detailTimer = setTimeout(() => {
+        if (inView && position > 0 && (holdingAfterReversal || (playingCut !== geometry.cut && !detailFailed))) {
+          filmSettleTimer = setTimeout(() => {
+            holdingAfterReversal = false;
             settledFrame = position;
-            if (!detail) startDetail(geometry.cut, position);
+            if (playingCut !== geometry.cut && !detailFailed && !detail) startDetail(geometry.cut, position);
             available();
-          }, 280);
+          }, holdingAfterReversal ? 110 : 280);
         }
       }
       if (!inView) return;
@@ -182,6 +187,7 @@
         sharp = false;
         return;
       }
+      if (holdingAfterReversal) return;
       const exactFrame = detail?.cachedFrame(position)
         || (settledFrame === position ? detail?.frameAt(position, drawnAt) : null);
       const native = exactFrame?.index === position;
@@ -229,12 +235,13 @@
     };
 
     const resetMovie = () => {
-      clearTimeout(detailTimer);
+      clearTimeout(filmSettleTimer);
       movie?.dispose();
       detail?.dispose();
       movie = detail = playingCut = undefined;
       requestedFrame = settledFrame = drawnAt = -1;
       detailFailed = sharp = false;
+      holdingAfterReversal = false;
       film?.removeAttribute('data-frame-ready');
     };
 
