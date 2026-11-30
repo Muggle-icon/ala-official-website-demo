@@ -70,6 +70,7 @@
     let settledFrame = -1;
     let holdingAfterReversal = false;
     let playingCut;
+    let unavailableCut;
     let drawnAt = -1;
     let sharp = false;
     const poster = visual.querySelector('.tech-hero-photo');
@@ -106,25 +107,30 @@
     const startMovie = ({cut}) => {
       // Keep the same pixel grid while scrolling and stopped. On a Retina
       // display the compact 4K encode saves bandwidth without upscaling.
-      const initialCut = cut === 'wide-native' && !(posterRate() >= 4_800_000)
-        ? 'wide-native-scrub' : cut;
-      const attempted = new Set();
-      const open = rendition => {
-        attempted.add(rendition);
+      const sizes = cut.startsWith('portrait')
+        ? ['portrait', 'portrait-motion'] : ['wide-native', 'wide', 'wide-motion'];
+      const renditions = sizes.slice(sizes.indexOf(cut));
+      if (cut === 'wide-native' && location.protocol !== 'file:' && !(posterRate() >= 4_800_000)) {
+        renditions.unshift('wide-native-scrub');
+      }
+      const open = index => {
+        const rendition = renditions[index];
         playingCut = rendition;
         movie = createHeroMedia(mediaURL(rendition), available, () => {
-          if (cut.endsWith('-motion')) return;
+          if (index + 1 === renditions.length) {
+            // Do not pin a still photograph for the duration of a missing film.
+            unavailableCut = cut;
+            resetMovie();
+            measure();
+            return;
+          }
           // Older native players can reject the largest H.264 profile.
-          const alternatives = cut.startsWith('portrait')
-            ? ['portrait-motion'] : [cut, 'wide', 'wide-motion'];
-          const fallback = alternatives.find(name => !attempted.has(name));
-          if (!fallback) return;
           movie?.dispose();
-          open(fallback);
+          open(index + 1);
           available();
         });
       };
-      open(initialCut);
+      open(0);
     };
 
     const warmMovie = () => {
@@ -196,7 +202,7 @@
       if (lastOffset === offset && !filmNeedsPaint) return;
       filmNeedsPaint = false;
 
-      const expansion = clamp(offset / runway);
+      const expansion = runway ? clamp(offset / runway) : 0;
       const position = storyLength ? Math.round(finalFrame * clamp((offset - runway) / storyLength)) : 0;
       paintMovie(offset, position);
       // The mask and the wheel share one reversible coordinate. The remaining
@@ -245,8 +251,9 @@
       // A stable small viewport keeps Safari's moving toolbar out of the timeline.
       const viewport = stage.clientHeight;
       const cut = displayCut(artDirection === 'portrait', viewport);
-      const runway = Math.round(viewport * (mobile ? .28 : .54));
-      const storyLength = filmContext && finalFrame > 0
+      const playable = filmContext && finalFrame > 0 && cut !== unavailableCut;
+      const runway = playable ? Math.round(viewport * (mobile ? .28 : .54)) : 0;
+      const storyLength = playable
         ? Math.round(viewport * (mobile ? 1.5 : 1.72))
         : 0;
       home.toggleAttribute('data-hero-scrub', storyLength > 0);

@@ -1,5 +1,6 @@
 function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame = 0, detailOnly = false } = {}) {
   const rate = 24;
+  const localFile = new URL(url, document.baseURI).protocol === 'file:';
   const network = new AbortController();
   const indexRequest = new AbortController();
   const frames = new Map();
@@ -124,7 +125,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
         soughtNativeFrame = -1;
         nativeFrame = Math.floor(video.currentTime * rate);
         const rangeEnd = video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0;
-        if (!localURL && nativeFrame !== requested && requested / rate > rangeEnd) {
+        if (!localFile && !localURL && nativeFrame !== requested && requested / rate > rangeEnd) {
           acceptsRanges = false;
           attachNativeSource();
           return;
@@ -333,6 +334,12 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
   };
 
   const prepare = async () => {
+    // A browser can seek a local MP4 through <video>, even when it denies
+    // JavaScript access to the neighbouring sample index and MP4 bytes.
+    if (localFile) {
+      useNativeVideo(true);
+      return;
+    }
     if (typeof VideoDecoder !== 'function') {
       useNativeVideo();
       return;
