@@ -210,11 +210,13 @@
       const expand = expansion * (1.25 - .25 * expansion);
       const displayed = Math.max(0, drawnAt);
       const leave = (offset - runway - storyLength) / viewport;
-      // Hand off to the caption as the camera approaches the seated woman.
-      // Use the frame on screen so pausing or reversing retraces both lines.
+      // Leave a beat after the opening title. Both lines follow the frame
+      // actually on screen, including when the user reverses the film.
       const copyExit = Math.min(.28 * expansion + ease(displayed, 5, 33), 1);
-      const firstLine = ease(displayed, 13, 34) * (1 - ease(leave, .24, .52));
-      const secondLine = ease(displayed, 25, 48) * (1 - ease(leave, .13, .41));
+      const captionStart = 34;
+      const firstLine = ease(displayed, captionStart, 78) * (1 - ease(leave, .24, .52));
+      const secondLine = ease(displayed, 52, 96) * (1 - ease(leave, .13, .41));
+      stage.toggleAttribute('data-caption-started', displayed > captionStart);
       stage.style.setProperty('--hero-expand', expand);
       stage.style.setProperty('--hero-copy-exit', copyExit);
       stage.style.setProperty('--hero-camera-turn', ease(displayed, 65, 172));

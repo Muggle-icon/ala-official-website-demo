@@ -338,9 +338,19 @@ body > #tech { background: #fff; }
   .tech-hero-close span {
     --line: var(--hero-close-first, 0);
     opacity: var(--line);
-    transform: translateY(calc(1.125rem * (1 - var(--line))));
+    transform: translateY(calc(.5rem * (1 - var(--line))));
   }
   .tech-hero-close span + span { --line: var(--hero-close-second, 0); }
+  /* A fling can cross both cues in one frame. Give each line a short fade
+     even then, while its scroll-driven opacity still controls the reveal. */
+  [data-caption-started] .tech-hero-close span {
+    animation: hero-caption-reveal 480ms ease-in-out backwards;
+  }
+  [data-caption-started] .tech-hero-close span + span { animation-delay: 120ms; }
+  @keyframes hero-caption-reveal {
+    from { opacity: 0; }
+    to { opacity: var(--line); }
+  }
   [data-hero-enter] .tech-hero-photo { animation: hero-photo-enter 960ms cubic-bezier(.18,.7,.24,1) both; }
   [data-hero-enter] .tech-hero-copy h1 > :is(span,strong) {
     animation: hero-copy-enter 560ms cubic-bezier(.2,.72,.22,1) var(--hero-enter-delay, 100ms) both;
