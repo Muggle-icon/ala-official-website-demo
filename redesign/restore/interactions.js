@@ -90,8 +90,10 @@
     // The whole stage is covered by the film after the opening expands. Count
     // both axes in device pixels: a tall Retina window crops a wide source.
     const displayCut = (portrait, viewport) => {
-      if (portrait) return 'portrait';
-      const pixels = Math.max(stage.clientWidth, viewport * 4402 / 1884) * window.devicePixelRatio;
+      const pixels = Math.max(stage.clientWidth, viewport * (portrait ? 960 / 2100 : 4402 / 1884))
+        * window.devicePixelRatio;
+      if (portrait) return navigator.connection?.saveData || pixels <= 640 ? 'portrait-motion' : 'portrait';
+      if (navigator.connection?.saveData || pixels <= 1682) return 'wide-motion';
       return pixels <= 2560 ? 'wide' : 'wide-native';
     };
 
@@ -101,46 +103,28 @@
       return entry.encodedBodySize * 1000 / Math.max(1, entry.responseEnd - entry.responseStart);
     };
 
-    // Budget for scrubbing through the eight-second film in about four seconds.
-    // On a slower link we can still fetch the exact native group when it rests.
-    const playableCut = (cut, bytesPerSecond) => {
-      const portrait = cut.startsWith('portrait');
-      const lite = portrait ? 'portrait-motion' : 'wide-motion';
-      if (navigator.connection?.saveData || !bytesPerSecond) return lite;
-      if (cut === 'wide-native' && bytesPerSecond >= 4_800_000) return cut;
-      if (!portrait && cut !== lite && bytesPerSecond >= 1_900_000) return 'wide';
-      if (cut === 'portrait' && bytesPerSecond >= 1_500_000) return cut;
-      return lite;
-    };
-
     const startMovie = ({cut}) => {
-      const rate = posterRate();
+      // Keep the same pixel grid while scrolling and stopped. On a Retina
+      // display the compact 4K encode saves bandwidth without upscaling.
+      const initialCut = cut === 'wide-native' && !(posterRate() >= 4_800_000)
+        ? 'wide-native-scrub' : cut;
       const attempted = new Set();
-      const open = (rendition, onTransferRate) => {
+      const open = rendition => {
         attempted.add(rendition);
         playingCut = rendition;
         movie = createHeroMedia(mediaURL(rendition), available, () => {
-          // Older native players may reject the largest H.264 profile. Retain
-          // the same composition and try each compatible resolution only once.
+          if (cut.endsWith('-motion')) return;
+          // Older native players can reject the largest H.264 profile.
           const alternatives = cut.startsWith('portrait')
-            ? [cut, 'portrait', 'portrait-motion'] : [cut, 'wide', 'wide-motion'];
+            ? ['portrait-motion'] : [cut, 'wide', 'wide-motion'];
           const fallback = alternatives.find(name => !attempted.has(name));
           if (!fallback) return;
           movie?.dispose();
           open(fallback);
           available();
-        }, { onTransferRate });
+        });
       };
-      // A cached poster supplies no network timing. Use the already requested
-      // opening range to choose the moving cut before the scrub begins.
-      const initialCut = playableCut(cut, rate);
-      open(initialCut, !rate && initialCut !== cut ? measured => {
-        const next = playableCut(cut, measured);
-        if (next === playingCut || !geometry || geometry.cut !== cut || drawnAt >= 0) return;
-        movie?.dispose();
-        open(next);
-        available();
-      } : undefined);
+      open(initialCut);
     };
 
     const warmMovie = () => {
@@ -153,8 +137,7 @@
       detail = createHeroMedia(mediaURL(cut), available, () => {
         detail?.dispose();
         detail = undefined;
-        if (cut === 'wide-native') startDetail('wide', requestedFrame);
-        else detailFailed = true;
+        detailFailed = true;
       }, { initialFrame: position, detailOnly: true });
     };
 
@@ -170,11 +153,11 @@
           && Math.sign(position - requestedFrame) * (position - drawnAt) < 0;
         requestedFrame = inView ? position : -1;
         settledFrame = -1;
-        if (inView && position > 0 && (holdingAfterReversal || (playingCut !== geometry.cut && !detailFailed))) {
+        if (inView && position > 0 && (holdingAfterReversal || (playingCut === 'wide-native-scrub' && !detailFailed))) {
           filmSettleTimer = setTimeout(() => {
             holdingAfterReversal = false;
             settledFrame = position;
-            if (playingCut !== geometry.cut && !detailFailed && !detail) startDetail(geometry.cut, position);
+            if (playingCut === 'wide-native-scrub' && !detailFailed && !detail) startDetail(geometry.cut, position);
             available();
           }, holdingAfterReversal ? 110 : 280);
         }

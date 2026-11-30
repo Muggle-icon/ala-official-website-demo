@@ -1,9 +1,9 @@
-function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame = 0, detailOnly = false, onTransferRate } = {}) {
+function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame = 0, detailOnly = false } = {}) {
   const rate = 24;
   const network = new AbortController();
   const indexRequest = new AbortController();
   const frames = new Map();
-  const cachedGroups = new Set();
+  const decodedEnds = new Map();
   const groups = [];
   const transfers = { forward: null, seek: null };
   let presented = 0;
@@ -56,7 +56,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     clearTimeout(stallTimer);
     for (const frame of frames.values()) frame.close();
     frames.clear();
-    cachedGroups.clear();
+    decodedEnds.clear();
     clearTimeout(settleTimer);
     for (const key of Object.keys(transfers)) cancelTransfer(key);
     groups.length = 0;
@@ -148,31 +148,39 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
 
   const ready = group => groups[group] && groups[group].loaded === groups[group].limit;
 
+  const decodableEnd = group => {
+    const chunk = groups[group];
+    if (!chunk) return -1;
+    if (ready(group)) return chunk.end;
+    return chunk.loaded >= chunk.offset + samples[chunk.start][1] ? chunk.start : -1;
+  };
+
   const decodeAround = () => {
     if (!decoder || !bytes) return;
     const group = samples[target][2];
     scheduleTransfer(group);
     if (activeGroup !== undefined) return;
     const nearby = [group];
-    if (!detailOnly && !ready(group) && Math.sign(target - presented) === direction) {
+    if (!detailOnly && decodableEnd(group) < 0 && Math.sign(target - presented) === direction) {
       // During a continuous sweep the network may trail the finger. Decode the
       // nearest complete group that actually advances the frame on screen.
       const limit = samples[presented][2];
       for (let g = group - direction; (g - limit) * direction >= 0; g -= direction) {
-        if (ready(g)) { nearby.push(g); break; }
+        if (decodableEnd(g) >= 0) { nearby.push(g); break; }
       }
     }
     if (!detailOnly) nearby.push(group + direction, group - direction, group + 2 * direction);
-    const wanted = [...new Set(nearby.filter(ready))].slice(0, largeFrames ? 2 : 4);
+    const wanted = [...new Set(nearby.filter(g => decodableEnd(g) >= 0))].slice(0, largeFrames ? 2 : 4);
     for (const [index, frame] of frames) {
       if (wanted.includes(samples[index][2])) continue;
       frame.close();
       frames.delete(index);
-      cachedGroups.delete(samples[index][2]);
+      decodedEnds.delete(samples[index][2]);
     }
-    const nextGroup = wanted.find(index => !cachedGroups.has(index));
+    const nextGroup = wanted.find(index => (decodedEnds.get(index) ?? -1) < decodableEnd(index));
     if (nextGroup === undefined) return;
-    const { start, end } = groups[nextGroup];
+    const { start } = groups[nextGroup];
+    const end = decodableEnd(nextGroup);
     const currentDecoder = decoder;
     activeGroup = nextGroup;
     // A group starts on a keyframe and has no references to earlier groups.
@@ -192,7 +200,7 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     }
     currentDecoder.flush().then(() => {
       if (decoder !== currentDecoder) return;
-      cachedGroups.add(nextGroup);
+      decodedEnds.set(nextGroup, end);
       activeGroup = undefined;
       onFrameAvailable();
     }).catch(() => useNativeVideo());
@@ -224,6 +232,24 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
     if (seek && seek.first !== group && (jumped || settled)) cancelTransfer('seek');
     const behind = background && (group < background.first || group > background.last
       || current.loaded - background.cursor > (settled ? 96 : 384) * 1024);
+    // On a cold connection the gesture can outrun a linear download. Once it
+    // has supplied a decodable group, move the range to the user's current
+    // shot instead of spending the next seconds loading skipped frames.
+    if (interacting && !settled && behind && !ready(group)
+      && background.cursor >= groups[background.first].limit
+      && Math.abs(target - presented) >= 12) {
+      cancelTransfer('forward');
+      if (transfers.seek) cancelTransfer('seek');
+      // Aim one group along the sweep so the first keyframe arrives near the
+      // new scroll position. A pause or reversal can still request its exact group.
+      const ahead = Math.max(0, Math.min(groups.length - 1, group + direction));
+      const first = ready(ahead) ? group : ahead;
+      let last = first;
+      while (last < groups.length - 1 && !ready(last + 1)) last++;
+      jumped = false;
+      startTransfer('forward', first, last);
+      return;
+    }
     if (interacting && behind && !ready(group) && !transfers.seek && (settled || jumped)) {
       startTransfer('seek', group, group);
     }
@@ -273,8 +299,6 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
       }
       const limit = groups[last].limit;
       const reader = response.body.getReader();
-      const sampleStart = performance.now();
-      const sampleOffset = job.cursor;
       try {
         let group = first;
         while (job.cursor < limit) {
@@ -285,21 +309,15 @@ function createHeroMedia(url, onFrameAvailable, onPlaybackError, { initialFrame 
           bytes.set(value.subarray(0, length), job.cursor);
           job.cursor += length;
           if (length) lastProgress = performance.now();
-          if (onTransferRate && job.cursor - sampleOffset >= 96 * 1024) {
-            const measured = (job.cursor - sampleOffset) * 1000 / Math.max(1, lastProgress - sampleStart);
-            const report = onTransferRate;
-            onTransferRate = undefined;
-            report(measured);
-            if (disposed) return;
-          }
           const previous = group;
+          const previousEnd = decodableEnd(group);
           while (group <= last && job.cursor > groups[group].offset) {
             const chunk = groups[group];
             chunk.loaded = Math.max(chunk.loaded, Math.min(chunk.limit, job.cursor));
             if (chunk.loaded < chunk.limit) break;
             group++;
           }
-          if (group !== previous && group <= last) decodeAround();
+          if (group <= last && (group !== previous || decodableEnd(group) !== previousEnd)) decodeAround();
         }
       } finally {
         reader.releaseLock();
