@@ -1,4 +1,5 @@
 import { examples } from './archive-examples.js?v=3fbd185846';
+import { publicationDateParts } from './press-date.js?v=9addfa8544';
 
 const archive = document.querySelector('#archivo');
 const resultList = document.querySelector('#press-archive-list');
@@ -13,7 +14,6 @@ const topics = new Map([
   ['producto', 'Producto'],
   ['guias', 'Guías'],
 ]);
-const months = ['ENE.', 'FEB.', 'MAR.', 'ABR.', 'MAY.', 'JUN.', 'JUL.', 'AGO.', 'SEP.', 'OCT.', 'NOV.', 'DIC.'];
 
 const archiveOriginals = document.querySelector('#press-archive-originals');
 // The featured story already appears above the archive; do not repeat it here.
@@ -54,8 +54,9 @@ function createCard(publication) {
   label.textContent = topics.get(publication.topic);
   label.hidden = true;
   date.dateTime = publication.date;
-  const [year, month, day] = publication.date.split('-');
-  date.textContent = `${day} ${months[Number(month) - 1]} ${year}`;
+  const { dayMonth, year } = publicationDateParts(publication.date);
+  date.querySelector('.press-date-day-month').textContent = dayMonth;
+  date.querySelector('.press-date-year').textContent = year;
   date.classList.add('press-timeline-date');
   label.before(date);
   const heading = fragment.querySelector('h3');

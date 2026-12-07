@@ -1,4 +1,5 @@
 import { examples } from '../archive-examples.js?v=3fbd185846';
+import { publicationDateParts } from '../press-date.js?v=9addfa8544';
 
 const categories = new Map([
   ['medios', 'En medios'],
@@ -7,7 +8,6 @@ const categories = new Map([
   ['producto', 'Producto'],
   ['guias', 'Guías'],
 ]);
-const dateFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'UTC' });
 const params = new URLSearchParams(location.search);
 const article = examples.find(example => example.id === params.get('id'));
 const archive = new URL('../', location.href);
@@ -20,7 +20,8 @@ if (article) {
   document.querySelector('#press-article-topic').textContent = categories.get(article.topic);
   const time = document.querySelector('#press-article-date');
   time.dateTime = article.date;
-  time.textContent = dateFormat.format(new Date(article.date));
+  const { dayMonth, year } = publicationDateParts(article.date);
+  time.textContent = `${dayMonth} ${year}`;
   document.querySelector('#press-article-title').textContent = article.title;
   document.querySelector('#press-article-deck').textContent = article.summary;
   const copy = document.querySelector('#press-article-copy');
