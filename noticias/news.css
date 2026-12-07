@@ -672,9 +672,8 @@ body {
 .press-carousel-step {
   display: grid;
   place-items: center;
-  min-width: 24px;
   height: 44px;
-  padding: 0 7px;
+  padding: 0 4.9px;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -682,15 +681,15 @@ body {
 }
 .press-carousel-track {
   display: block;
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
   overflow: hidden;
   border-radius: 999px;
   background: rgb(255 255 255 / 65%);
 }
 .press-carousel-step:hover .press-carousel-track { background: rgb(255 255 255 / 82%); }
 .press-carousel-step[aria-pressed="true"] .press-carousel-track {
-  width: 38px;
+  width: 26.6px;
   box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
 }
 .press-carousel-fill {
