@@ -672,7 +672,7 @@ body {
 .press-carousel-number {
   display: grid;
   place-items: center;
-  width: 36px;
+  width: 25.2px;
   height: 44px;
   padding: 0;
   border: 0;
@@ -680,15 +680,15 @@ body {
   background: transparent;
   color: var(--ala-ink);
   font: inherit;
-  font-size: .75rem;
+  font-size: .525rem;
   font-weight: 500;
   cursor: pointer;
 }
 .press-carousel-number > span {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 19.6px;
+  height: 19.6px;
   border-radius: 50%;
   background: rgb(255 255 255 / 58%);
   line-height: 1;
