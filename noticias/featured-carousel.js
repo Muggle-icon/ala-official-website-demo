@@ -3,51 +3,26 @@
   const stage = carousel?.querySelector('.press-carousel-stage');
   const controls = carousel?.querySelector('.press-carousel-controls');
   const slides = stage ? Array.from(stage.querySelectorAll('.press-lead')) : [];
-  const dots = controls ? Array.from(controls.querySelectorAll('.press-carousel-dot')) : [];
-  const progress = controls ? Array.from(controls.querySelectorAll('.press-carousel-progress')) : [];
+  const buttons = controls ? Array.from(controls.querySelectorAll('.press-carousel-number')) : [];
   const feature = carousel?.querySelector('.press-feature');
   const status = carousel?.querySelector('.press-carousel-status');
-  if (!stage || !controls || !feature || slides.length !== 3 || dots.length !== slides.length || progress.length !== slides.length || !status) return;
+  if (!stage || !controls || !feature || slides.length !== 3 || buttons.length !== slides.length || !status) return;
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const INTERVAL = 7000;
   let current = 0;
-  let frame = null;
-  let lastFrame = null;
-  let elapsed = 0;
+  let timer;
   let pointerInside = false;
   let focusInside = false;
-
-  function stopTimer() {
-    if (frame !== null) window.cancelAnimationFrame(frame);
-    frame = null;
-    if (lastFrame !== null) elapsed = Math.min(INTERVAL, elapsed + Math.max(0, performance.now() - lastFrame));
-    lastFrame = null;
-  }
+  const lineLimit = '--press-visible-lines';
 
   function schedule() {
-    stopTimer();
+    window.clearTimeout(timer);
     if (reducedMotion.matches || pointerInside || focusInside || document.hidden) return;
-    lastFrame = performance.now();
-    frame = window.requestAnimationFrame(tick);
-  }
-
-  function tick(now) {
-    elapsed += Math.max(0, now - lastFrame);
-    lastFrame = now;
-    if (elapsed >= INTERVAL) {
-      elapsed = 0;
+    timer = window.setTimeout(() => {
       show((current + 1) % slides.length, false);
-    }
-    updateProgress();
-    frame = window.requestAnimationFrame(tick);
-  }
-
-  function updateProgress() {
-    progress.forEach((bar, index) => {
-      const amount = index === current ? Math.min(1, elapsed / INTERVAL) : 0;
-      bar.style.transform = `scaleX(${amount})`;
-    });
+      schedule();
+    }, INTERVAL);
   }
 
   function positionControls() {
@@ -57,8 +32,36 @@
     const featureBox = feature.getBoundingClientRect();
     if (!imageBox.width || !imageBox.height) return;
     controls.style.left = `${imageBox.left - featureBox.left + 16}px`;
-    controls.style.top = `${imageBox.bottom - featureBox.top - 44}px`;
+    controls.style.top = `${imageBox.bottom - featureBox.top - controls.offsetHeight - 12}px`;
     controls.classList.add('is-positioned');
+  }
+
+  function fitCopy() {
+    for (const slide of slides) {
+      const copy = slide.querySelector('.press-lead-copy');
+      const heading = copy.querySelector('h3');
+      const summary = copy.querySelector('.press-summary');
+      heading.style.removeProperty(lineLimit);
+      summary.style.removeProperty(lineLimit);
+      if (!getComputedStyle(copy).getPropertyValue('--press-fit-copy')) continue;
+
+      const top = copy.firstElementChild.getBoundingClientRect().top;
+      const bottom = copy.lastElementChild.getBoundingClientRect().bottom;
+      const excess = bottom - top - copy.getBoundingClientRect().height;
+      if (excess <= .5) continue;
+
+      const titleHeight = heading.getBoundingClientRect().height;
+      const summaryHeight = summary.getBoundingClientRect().height;
+      const titleLine = parseFloat(getComputedStyle(heading).lineHeight);
+      const summaryLine = parseFloat(getComputedStyle(summary).lineHeight);
+      const available = titleHeight + summaryHeight - excess;
+      // Keep two lines of summary before shortening a long headline.
+      const titleLimit = Math.max(2, Math.floor((available - Math.min(summaryHeight, 2 * summaryLine) + .5) / titleLine));
+      if (titleLimit * titleLine < titleHeight - .5) heading.style.setProperty(lineLimit, titleLimit);
+      const summaryLimit = Math.max(2, Math.floor((available - heading.getBoundingClientRect().height + .5) / summaryLine));
+      if (summaryLimit * summaryLine < summaryHeight - .5) summary.style.setProperty(lineLimit, summaryLimit);
+    }
+    positionControls();
   }
 
   function show(index, announce) {
@@ -70,10 +73,9 @@
       slide.classList.toggle('is-outgoing', i === previous && !selected);
       slide.inert = !selected;
       slide.setAttribute('aria-hidden', String(!selected));
-      dots[i].setAttribute('aria-pressed', String(selected));
+      buttons[i].setAttribute('aria-pressed', String(selected));
     });
     if (previous !== index) stage.classList.add('has-cycled');
-    updateProgress();
     positionControls();
     if (announce) {
       const title = slides[index].querySelector('h3')?.textContent.trim() || '';
@@ -83,11 +85,10 @@
 
   stage.classList.add('is-ready');
   slides.forEach(slide => { slide.hidden = false; });
-  show(0, false);
   controls.hidden = false;
-  dots.forEach((dot, index) => dot.addEventListener('click', () => {
-    stopTimer();
-    elapsed = 0;
+  show(0, false);
+  fitCopy();
+  buttons.forEach((button, index) => button.addEventListener('click', () => {
     show(index, true);
     schedule();
   }));
@@ -107,17 +108,22 @@
     focusInside = event.target.matches(':focus-visible');
     schedule();
   });
+  controls.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    focusInside = true;
+    schedule();
+  });
   carousel.addEventListener('focusout', event => {
     if (!carousel.contains(event.relatedTarget)) { focusInside = false; schedule(); }
   });
   document.addEventListener('visibilitychange', schedule);
-  window.addEventListener('resize', positionControls);
+  window.addEventListener('resize', fitCopy);
   if ('ResizeObserver' in window) {
-    const observer = new ResizeObserver(positionControls);
+    const observer = new ResizeObserver(fitCopy);
     observer.observe(stage);
     slides.forEach(slide => observer.observe(slide.querySelector('.press-photo')));
   }
-  if (document.fonts?.ready) document.fonts.ready.then(positionControls);
+  if (document.fonts?.ready) document.fonts.ready.then(fitCopy);
   const onMotionChange = () => { schedule(); };
   if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', onMotionChange);
   else if (reducedMotion.addListener) reducedMotion.addListener(onMotionChange);
