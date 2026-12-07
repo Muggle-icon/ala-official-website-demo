@@ -1,5 +1,5 @@
 import { examples } from './archive-examples.js?v=3fbd185846';
-import { publicationDateParts } from './press-date.js?v=9addfa8544';
+import { publicationDateParts } from './press-date.js?v=0611cc5862';
 
 const archive = document.querySelector('#archivo');
 const resultList = document.querySelector('#press-archive-list');
