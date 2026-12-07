@@ -469,6 +469,10 @@ body {
 }
 
 /* Editorial timeline: date, image and story share consistent columns. */
+.press-archive {
+  --press-row-space: clamp(16px, 2vw, 24px);
+  --press-column-gap: clamp(12px, 2vw, 24px);
+}
 .press-archive-results { display: block; }
 .press-timeline-item { height: auto; }
 .press-timeline-item .press-archive-entry { height: auto; }
@@ -477,10 +481,10 @@ body {
   display: grid;
   grid-template-columns: 82px minmax(160px, 25%) minmax(0, 1fr);
   grid-template-areas: '. photo copy';
-  align-items: start;
-  gap: 0 24px;
+  align-items: stretch;
+  gap: 0 var(--press-column-gap);
   height: auto;
-  padding: 24px 0;
+  padding: var(--press-row-space) 0;
   border: 0;
   border-bottom: 1px solid #e4e4e4;
   border-radius: 0;
@@ -490,10 +494,27 @@ body {
 .press-timeline-item:first-child .press-archive-card { border-top: 1px solid #e4e4e4; }
 .press-timeline-item .press-archive-photo {
   grid-area: photo;
+  position: relative;
   width: 100%;
   height: auto;
-  aspect-ratio: 1.65;
+  aspect-ratio: auto;
   border-radius: 8px;
+}
+/* Keep a landscape minimum while allowing the image to follow the text at narrow widths. */
+.press-timeline-item .press-archive-photo::before {
+  content: '';
+  width: 100%;
+  aspect-ratio: 1.65;
+}
+.press-timeline-item .press-archive-photo > img {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+}
+.press-timeline-item .press-archive-photo.press-placeholder > img {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  object-fit: contain;
 }
 .press-timeline-item .press-archive-copy {
   grid-area: copy;
@@ -509,12 +530,16 @@ body {
   font-weight: 500;
   line-height: 1.35;
 }
-#ala-content .press-archive-summary { margin-top: 8px; }
+#ala-content .press-archive-summary {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+}
 #ala-content .press-timeline-item .press-archive-source { order: initial; margin-top: 8px; }
 #ala-content .press-timeline-item .press-archive-meta { order: initial; margin: 0; padding: 0; }
 .press-timeline-item .press-timeline-date {
   position: absolute;
-  top: 26px;
+  top: calc(var(--press-row-space) + 2px);
   left: 0;
   white-space: nowrap;
 }
@@ -535,8 +560,8 @@ body {
 }
 .press-timeline-item .press-archive-card .press-card-read {
   display: inline-block;
-  margin-top: 12px;
-  padding: 0;
+  margin-top: auto;
+  padding: 10px 0 0;
   font-weight: 400;
   text-decoration: underline;
 }
@@ -546,18 +571,16 @@ body {
   .press-timeline-item:first-child .press-archive-card {
     grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
     grid-template-areas: 'photo copy';
-    gap: 0 16px;
-    padding: 20px 0;
   }
   #ala-content .press-timeline-item .press-archive-card h3 {
-    display: block;
-    overflow: visible;
     font-size: 1rem;
-    -webkit-line-clamp: unset;
   }
   #ala-content .press-archive-summary { font-size: .875rem; }
   #ala-content .press-timeline-item .press-archive-meta { margin-top: 8px; }
   .press-timeline-item .press-timeline-date { position: static; }
+}
+@media (max-width: 420px) {
+  #ala-content .press-archive-summary { -webkit-line-clamp: 1; }
 }
 
 /* Let the featured article lead the page while retaining its accessible title. */
@@ -583,7 +606,7 @@ body {
 /* Reduce the space between the featured story and the archive by 30%. */
 .press-editorial { padding-bottom: calc(clamp(64px, 6.5vw, 88px) * .7); }
 .press-archive { padding-top: calc(clamp(40px, 4.2vw, 60px) * .7); }
-#ala-content .press-archive-summary { align-self: stretch; max-width: none; -webkit-line-clamp: 3; }
+#ala-content .press-archive-summary { align-self: stretch; max-width: none; }
 @media (max-width: 740px) {
   .press-editorial { padding-bottom: 44.8px; }
 }
