@@ -668,31 +668,42 @@ body {
   visibility: hidden;
 }
 .press-carousel-controls.is-positioned { visibility: visible; }
-.press-carousel-numbers { display: flex; gap: 6px; }
+.press-carousel-numbers { display: flex; }
 .press-carousel-number {
   display: grid;
   place-items: center;
-  width: 44px;
+  width: 36px;
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 12px;
-  background: #f0f1f3;
+  border-radius: 50%;
+  background: transparent;
   color: var(--ala-ink);
   font: inherit;
-  font-size: .875rem;
+  font-size: .75rem;
   font-weight: 500;
   cursor: pointer;
 }
-.press-carousel-number:hover { background: #fff; }
-.press-carousel-number[aria-pressed="true"] {
-  background: var(--ala-blue);
-  color: #fff;
+.press-carousel-number > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 58%);
+  line-height: 1;
 }
-.press-carousel-number:focus-visible {
+.press-carousel-number:hover > span { background: rgb(255 255 255 / 78%); }
+.press-carousel-number[aria-pressed="true"] > span {
+  background: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+}
+.press-shell .press-carousel-number:focus-visible { outline: none; }
+.press-carousel-number:focus-visible > span {
   outline: 2px solid #fff;
-  outline-offset: -3px;
-  box-shadow: 0 0 0 1px #171717;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgb(0 0 0 / 55%);
 }
 .press-carousel-status {
   position: absolute;
