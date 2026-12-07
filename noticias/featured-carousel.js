@@ -10,6 +10,8 @@
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const INTERVAL = 7000;
+  const CONTROL_INSET = 16;
+  const firstNumber = buttons[0].firstElementChild;
   let current = 0;
   let timer;
   let pointerInside = false;
@@ -31,8 +33,13 @@
     const imageBox = photo.getBoundingClientRect();
     const featureBox = feature.getBoundingClientRect();
     if (!imageBox.width || !imageBox.height) return;
-    controls.style.left = `${imageBox.left - featureBox.left + 16}px`;
-    controls.style.top = `${imageBox.bottom - featureBox.top - controls.offsetHeight - 12}px`;
+    const controlsBox = controls.getBoundingClientRect();
+    const numberBox = firstNumber.getBoundingClientRect();
+    // Align the visible circles while leaving their larger hit areas intact.
+    const leftOffset = numberBox.left - controlsBox.left;
+    const bottomOffset = numberBox.bottom - controlsBox.top;
+    controls.style.left = `${imageBox.left - featureBox.left + CONTROL_INSET - leftOffset}px`;
+    controls.style.top = `${imageBox.bottom - featureBox.top - CONTROL_INSET - bottomOffset}px`;
     controls.classList.add('is-positioned');
   }
 
