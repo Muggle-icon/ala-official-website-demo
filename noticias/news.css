@@ -596,9 +596,6 @@ body {
   white-space: nowrap;
   border: 0;
 }
-@media (min-width: 741px) {
-  .press-story { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
-}
 @media (max-width: 740px) {
   .press-page-head { padding-top: 24px; }
 }
@@ -661,7 +658,10 @@ body {
 .press-carousel-stage .press-lead:nth-child(2) .press-photo::before { background-image: url('../public/assets/news/el-reportero-cover.webp?v=a416080615'); }
 .press-carousel-stage .press-lead:nth-child(3) .press-photo::before { background-image: url('../public/assets/news/barchart-cover.webp?v=d179cf6ef4'); }
 .press-lead .press-photo img { z-index: 1; transform: none; border-radius: 0; }
-.press-feature { position: relative; }
+.press-feature {
+  position: relative;
+  container: press-feature / inline-size;
+}
 .press-carousel-controls {
   position: absolute;
   z-index: 4;
@@ -725,9 +725,72 @@ body {
   white-space: nowrap;
   border: 0;
 }
-@media (max-width: 740px) {
-  .press-lead .press-story { align-items: start; }
-  .press-carousel-stage.is-ready .press-lead .press-story { grid-template-rows: auto minmax(0, 1fr); }
+.press-lead .press-story {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.press-carousel-stage.is-ready .press-lead .press-story {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+/* Only use a fixed photo-height frame when both columns can remain readable. */
+@media (width >= 741px) {
+  @container press-feature (width >= 42rem) {
+    .press-lead .press-story {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: clamp(28px, 3.5vw, 48px);
+      align-items: stretch;
+    }
+    .press-carousel-stage.is-ready .press-lead .press-story { grid-template-rows: auto; }
+    .press-lead-copy {
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      gap: clamp(8px, 1.35cqw, 14px);
+      align-items: start;
+      justify-items: start;
+      min-width: 0;
+      min-height: 0;
+      contain: size;
+    }
+    #ala-content .press-lead h3,
+    #ala-content .press-lead .press-summary {
+      display: -webkit-box;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      margin: 0;
+      -webkit-box-orient: vertical;
+    }
+    #ala-content .press-lead h3 {
+      font-size: clamp(1.375rem, 3.35cqw, 2rem);
+      -webkit-line-clamp: 3;
+    }
+    .press-summary-slot {
+      align-self: stretch;
+      justify-self: stretch;
+      min-height: 0;
+      container: press-summary / size;
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+    #ala-content .press-lead .press-summary {
+      -webkit-line-clamp: 2;
+      -webkit-line-clamp: max(2, round(down, 100cqh / 1lh, 1));
+    }
+    .press-lead-copy .press-lead-link { margin-top: 0; }
+  }
+}
+/* Keep the summary responsive in browsers that do not support CSS division. */
+@supports not (-webkit-line-clamp: max(2, round(down, 100cqh / 1lh, 1))) {
+  @container press-summary (height >= 3lh) {
+    #ala-content .press-lead .press-summary { -webkit-line-clamp: 3; }
+  }
+  @container press-summary (height >= 4lh) {
+    #ala-content .press-lead .press-summary { -webkit-line-clamp: 4; }
+  }
+  @container press-summary (height >= 5lh) {
+    #ala-content .press-lead .press-summary { -webkit-line-clamp: 5; }
+  }
 }
 @keyframes press-feature-keep-outgoing {
   from { visibility: visible; }
