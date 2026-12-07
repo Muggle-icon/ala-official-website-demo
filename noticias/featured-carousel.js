@@ -51,10 +51,7 @@
   }
 
   function positionControls() {
-    // Every slide shares the same image box. Measure an inactive slide so the
-    // control stays anchored while the active slide is moving into position.
-    const reference = slides.find((slide, index) => index !== current) || slides[current];
-    const photo = reference.querySelector('.press-photo');
+    const photo = slides[current].querySelector('.press-photo');
     if (!photo) return;
     const imageBox = photo.getBoundingClientRect();
     const featureBox = feature.getBoundingClientRect();
@@ -70,6 +67,8 @@
     slides.forEach((slide, i) => {
       const selected = i === index;
       slide.classList.toggle('is-active', selected);
+      slide.classList.toggle('is-outgoing', i === previous && !selected);
+      slide.inert = !selected;
       slide.setAttribute('aria-hidden', String(!selected));
       dots[i].setAttribute('aria-pressed', String(selected));
     });

@@ -13,9 +13,7 @@ const topics = new Map([
   ['producto', 'Producto'],
   ['guias', 'Guías'],
 ]);
-const dateFormat = new Intl.DateTimeFormat('es-MX', {
-  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
-});
+const months = ['ENE.', 'FEB.', 'MAR.', 'ABR.', 'MAY.', 'JUN.', 'JUL.', 'AGO.', 'SEP.', 'OCT.', 'NOV.', 'DIC.'];
 
 const archiveOriginals = document.querySelector('#press-archive-originals');
 // The featured story already appears above the archive; do not repeat it here.
@@ -56,7 +54,8 @@ function createCard(publication) {
   label.textContent = topics.get(publication.topic);
   label.hidden = true;
   date.dateTime = publication.date;
-  date.textContent = dateFormat.format(new Date(publication.date));
+  const [year, month, day] = publication.date.split('-');
+  date.textContent = `${day} ${months[Number(month) - 1]} ${year}`;
   date.classList.add('press-timeline-date');
   label.before(date);
   const heading = fragment.querySelector('h3');

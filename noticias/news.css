@@ -206,7 +206,6 @@ body {
   font-weight: 400;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
-  text-transform: lowercase;
 }
 .press-timeline-item .press-archive-meta time { margin-inline-start: 0; }
 .press-timeline-item .press-archive-meta [data-card-topic]::before { content: "·"; margin-inline-end: 7px; }
@@ -584,23 +583,23 @@ body {
   .press-archive { padding-top: 16px; }
 }
 
-/* Featured coverage rotates as a complete article, with a stable shared frame. */
-.press-carousel-stage.is-ready { display: grid; overflow: hidden; }
+/* Crossfade the photos in place and stagger the copy to keep it readable. */
+.press-carousel-stage.is-ready {
+  --press-carousel-fade: 320ms;
+  --press-carousel-copy-fade: 125ms;
+  display: grid;
+  overflow: hidden;
+}
 .press-carousel-stage.is-ready .press-lead {
   grid-area: 1 / 1;
-  background: #fff;
   z-index: 1;
   visibility: hidden;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 400ms ease, visibility 0s linear 400ms;
 }
 .press-carousel-stage.is-ready .press-lead.is-active {
   z-index: 2;
   visibility: visible;
-  opacity: 1;
   pointer-events: auto;
-  transition: none;
 }
 .press-carousel-stage.is-ready .press-story:focus-visible { outline-offset: -3px; }
 .press-carousel-stage.is-ready .press-lead .press-story { height: 100%; }
@@ -692,16 +691,27 @@ body {
   .press-carousel-stage.is-ready .press-lead .press-story { grid-template-rows: minmax(0, 1fr) auto; }
   .press-carousel-stage.is-ready .press-lead-copy { align-self: start; }
 }
-@keyframes press-feature-slide-in {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
+@keyframes press-feature-keep-outgoing {
+  from { visibility: visible; }
+  to { visibility: hidden; }
 }
-.press-carousel-stage.is-ready.has-cycled .press-lead.is-active {
-  animation: press-feature-slide-in 400ms ease-out both;
+@keyframes press-feature-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes press-feature-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .press-carousel-stage.is-ready .press-lead.is-outgoing {
+    animation: press-feature-keep-outgoing var(--press-carousel-fade) step-end both;
+  }
+  .press-carousel-stage.is-ready .press-lead.is-outgoing .press-lead-copy {
+    animation: press-feature-fade-out var(--press-carousel-copy-fade) ease-out both;
+  }
+  .press-carousel-stage.is-ready.has-cycled .press-lead.is-active .press-photo {
+    animation: press-feature-fade-in var(--press-carousel-fade) ease-in-out both;
+  }
+  .press-carousel-stage.is-ready.has-cycled .press-lead.is-active .press-lead-copy {
+    animation: press-feature-fade-in 195ms var(--press-carousel-copy-fade) ease-out both;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .press-carousel-stage.is-ready .press-lead,
-  .press-carousel-stage.is-ready .press-lead.is-active { transition: none; animation: none; }
   .press-carousel-dot[aria-pressed="true"] .press-carousel-progress { transform: scaleX(1) !important; }
 }
 
