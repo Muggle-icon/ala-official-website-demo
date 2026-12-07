@@ -14,7 +14,7 @@ const topics = new Map([
   ['guias', 'Guías'],
 ]);
 const dateFormat = new Intl.DateTimeFormat('es-MX', {
-  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC',
 });
 
 const archiveOriginals = document.querySelector('#press-archive-originals');
@@ -56,14 +56,7 @@ function createCard(publication) {
   label.textContent = topics.get(publication.topic);
   label.hidden = true;
   date.dateTime = publication.date;
-  const dateParts = dateFormat.formatToParts(new Date(publication.date));
-  const day = document.createElement('span');
-  const monthYear = document.createElement('span');
-  day.className = 'press-date-day';
-  monthYear.className = 'press-date-month-year';
-  day.textContent = dateParts.find(part => part.type === 'day').value;
-  monthYear.textContent = dateParts.filter(part => part.type === 'month' || part.type === 'year').map(part => part.value).join(' ');
-  date.replaceChildren(day, ' ', monthYear);
+  date.textContent = dateFormat.format(new Date(publication.date));
   date.classList.add('press-timeline-date');
   label.before(date);
   const heading = fragment.querySelector('h3');

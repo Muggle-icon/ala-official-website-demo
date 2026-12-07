@@ -519,8 +519,6 @@ body {
   font-size: .875rem;
   white-space: nowrap;
 }
-.press-date-day { display: block; color: #161616; font-size: 1.25rem; font-weight: 600; line-height: 1.1; }
-.press-date-month-year { display: block; margin-top: 4px; font-size: .8125rem; line-height: 1.3; }
 .press-timeline-item .press-archive-card .press-card-read {
   display: inline-block;
   margin-top: 12px;
@@ -546,7 +544,6 @@ body {
   #ala-content .press-archive-summary { font-size: .875rem; }
   #ala-content .press-timeline-item .press-archive-meta { margin-top: 8px; }
   .press-timeline-item .press-timeline-date { position: static; font-size: .875rem; }
-  .press-date-day, .press-date-month-year { display: inline; margin: 0; color: inherit; font-size: inherit; font-weight: 400; line-height: inherit; }
 }
 
 /* Let the featured article lead the page while retaining its accessible title. */
