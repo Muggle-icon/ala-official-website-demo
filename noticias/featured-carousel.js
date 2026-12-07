@@ -3,28 +3,51 @@
   const stage = carousel?.querySelector('.press-carousel-stage');
   const controls = carousel?.querySelector('.press-carousel-controls');
   const slides = stage ? Array.from(stage.querySelectorAll('.press-lead')) : [];
-  const buttons = controls ? Array.from(controls.querySelectorAll('.press-carousel-number')) : [];
+  const buttons = controls ? Array.from(controls.querySelectorAll('.press-carousel-step')) : [];
   const feature = carousel?.querySelector('.press-feature');
   const status = carousel?.querySelector('.press-carousel-status');
   if (!stage || !controls || !feature || slides.length !== 3 || buttons.length !== slides.length || !status) return;
 
+  const fills = buttons.map(button => button.querySelector('.press-carousel-fill'));
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const INTERVAL = 7000;
   const CONTROL_INSET = 16;
-  const firstNumber = buttons[0].firstElementChild;
+  const firstIndicator = buttons[0].firstElementChild;
   let current = 0;
-  let timer;
+  let frame;
+  let startedAt = null;
+  let elapsed = 0;
   let pointerInside = false;
   let focusInside = false;
   const lineLimit = '--press-visible-lines';
 
-  function schedule() {
-    window.clearTimeout(timer);
-    if (reducedMotion.matches || pointerInside || focusInside || document.hidden) return;
-    timer = window.setTimeout(() => {
+  function stopClock() {
+    window.cancelAnimationFrame(frame);
+    if (startedAt === null) return;
+    elapsed = Math.min(INTERVAL, elapsed + Math.max(0, performance.now() - startedAt));
+    startedAt = null;
+  }
+
+  function drawProgress(time) {
+    fills[current].style.width = `${Math.min(100, 100 * time / INTERVAL)}%`;
+  }
+
+  function tick(now) {
+    // Let the completed capsule paint once before switching stories.
+    if (fills[current].style.width === '100%') {
       show((current + 1) % slides.length, false);
-      schedule();
-    }, INTERVAL);
+      startedAt = now;
+    }
+    drawProgress(elapsed + Math.max(0, now - startedAt));
+    frame = window.requestAnimationFrame(tick);
+  }
+
+  function schedule() {
+    stopClock();
+    drawProgress(elapsed);
+    if (reducedMotion.matches || pointerInside || focusInside || document.hidden) return;
+    startedAt = performance.now();
+    frame = window.requestAnimationFrame(tick);
   }
 
   function positionControls() {
@@ -34,10 +57,10 @@
     const featureBox = feature.getBoundingClientRect();
     if (!imageBox.width || !imageBox.height) return;
     const controlsBox = controls.getBoundingClientRect();
-    const numberBox = firstNumber.getBoundingClientRect();
-    // Align the visible circles while leaving their larger hit areas intact.
-    const leftOffset = numberBox.left - controlsBox.left;
-    const bottomOffset = numberBox.bottom - controlsBox.top;
+    const indicatorBox = firstIndicator.getBoundingClientRect();
+    // Align the visible indicators while leaving their larger hit areas intact.
+    const leftOffset = indicatorBox.left - controlsBox.left;
+    const bottomOffset = indicatorBox.bottom - controlsBox.top;
     controls.style.left = `${imageBox.left - featureBox.left + CONTROL_INSET - leftOffset}px`;
     controls.style.top = `${imageBox.bottom - featureBox.top - CONTROL_INSET - bottomOffset}px`;
     controls.classList.add('is-positioned');
@@ -73,6 +96,8 @@
 
   function show(index, announce) {
     const previous = current;
+    fills[previous].style.width = '0%';
+    elapsed = 0;
     current = index;
     slides.forEach((slide, i) => {
       const selected = i === index;
@@ -96,6 +121,7 @@
   show(0, false);
   fitCopy();
   buttons.forEach((button, index) => button.addEventListener('click', () => {
+    stopClock();
     show(index, true);
     schedule();
   }));
