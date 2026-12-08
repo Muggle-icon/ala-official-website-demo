@@ -25,7 +25,6 @@ const originals = [...(archiveOriginals ? archiveOriginals.content.querySelector
     title: headline.textContent,
     fullTitle: headline.title,
     summary: article.dataset.summary || '',
-    source: article.querySelector('.press-meta span').textContent,
     href: article.querySelector('a').href,
     photo: article.querySelector('.press-photo img').getAttribute('src'),
   };
@@ -48,7 +47,6 @@ function createCard(publication) {
   const label = fragment.querySelector('[data-card-topic]');
   const date = fragment.querySelector('time');
   const link = fragment.querySelector('a');
-  const source = fragment.querySelector('[data-card-source]');
   const photo = fragment.querySelector('.press-archive-photo');
 
   label.textContent = topics.get(publication.topic);
@@ -73,14 +71,9 @@ function createCard(publication) {
     link.href = publication.href;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    source.textContent = publication.topic === 'comunicados'
-      ? publication.source + ' · En inglés'
-      : publication.source;
-    source.hidden = false;
     photo.querySelector('img').src = publication.photo;
   } else {
     link.id = 'nota-' + publication.id;
-    fragment.querySelector('.press-demo-label').hidden = false;
     if (publication.image) {
       photo.querySelector('img').src = '../public/assets/news/' + publication.image;
     } else {

@@ -84,10 +84,8 @@ body {
 #ala-content .press-archive-card h3 { min-height: 2.6em; margin-bottom: 12px; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
 .press-placeholder { display: grid; place-items: center; background: #294BFF; }
 .press-placeholder img { width: 44%; max-width: 124px; height: auto; object-fit: contain; }
-#ala-content :is(.press-archive-meta, .press-archive-source) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; color: var(--ala-muted); font-size: .8125rem; line-height: 1.4; }
-#ala-content .press-archive-source { margin-top: 5px; }
+#ala-content .press-archive-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; color: var(--ala-muted); font-size: .8125rem; line-height: 1.4; }
 .press-archive-meta time { margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.press-demo-label { display: inline-block; padding: 2px 6px; border-radius: 4px; background: #edf0f5; color: var(--ala-muted); font-size: .75rem; font-weight: 500; line-height: 1.35; white-space: nowrap; }
 .press-archive-card .press-card-read { display: block; margin-top: auto; padding-top: 16px; }
 .press-archive-card:target { outline: 2px solid var(--ala-interaction-line); outline-offset: 4px; }
 :is(.press-coverage, .press-archive):focus:not(:focus-visible) { outline: none; }
@@ -209,7 +207,6 @@ body {
 }
 .press-timeline-item .press-archive-meta time { margin-inline-start: 0; }
 .press-timeline-item .press-archive-meta [data-card-topic]::before { content: "·"; margin-inline-end: 7px; }
-#ala-content .press-timeline-item .press-archive-source { margin-top: 3px; font-size: .875rem; }
 .press-timeline-item .press-archive-card .press-card-read { display: none; }
 @media (max-width: 740px) {
   .press-timeline-item .press-archive-card { grid-template-columns: 112px minmax(0, 1fr); gap: 14px; padding: 14px 0; }
@@ -430,16 +427,6 @@ body {
   -webkit-line-clamp: 2;
 }
 #ala-content .press-archive-summary[hidden] { display: none; }
-#ala-content .press-timeline-item .press-archive-source {
-  order: 2;
-  display: flex;
-  gap: 6px;
-  margin-top: 10px;
-  color: #6e6e6e;
-  font-size: .875rem;
-  line-height: 1.4;
-}
-.press-demo-label { background: #e9e9e9; color: #555; }
 #ala-content .press-timeline-item .press-archive-meta {
   order: 3;
   display: flex;
@@ -535,7 +522,6 @@ body {
   overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
 }
-#ala-content .press-timeline-item .press-archive-source { order: initial; margin-top: 8px; }
 #ala-content .press-timeline-item .press-archive-meta { order: initial; margin: 0; padding: 0; }
 .press-timeline-item .press-timeline-date {
   position: absolute;
